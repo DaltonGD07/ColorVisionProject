@@ -1,16 +1,68 @@
 #include <iostream>
 #include <string>
 #include <cmath>
+#include <fstream>
+#include <vector>
+
+const int palette_colors = 3;
+const int palette_pairs = 3;
+const int CVD_types = 4;
+const double low_distance = 75.0;
+const double max_distance = 150.0;
+const std::string myfile = "palette_test.txt";
+
+void TLCcheck();
+void CCCchecker(std::vector<std::string>& filelines);
+
+int InRangeCheck(std::string prompt, int minV, int maxV);
+int clampChannel(double Val);
+void colorsimulator(int cvdtype, int& red, int& green, int& blue);
+double colordistance(int red1, int green1, int blue1, int red2, int green2, int blue2);
+std::string ratedistance(double distance);
+bool reportsave(std::string filename, std::vector<std::string>& filelines);
 
 int main() {
+std::vector<std::string> filelines;
+int option = 0;
+
+  while(option != 3) {
+    std::cout << "Please select an option:" << std::endl;
+    std::cout << "1. Traffic light check." << std::endl;
+    std::cout << "2. Color comparison checker." << std::endl;
+    std::cout << "3. Save and quit." << std::endl;
+    
+   option = InRangeCheck("Choose an option:", 1, 3);
+    if (option == 1) {
+      TLCcheck();
+    } else if (option == 2){
+      CCCchecker(filelines);
+    }
+  }
+
+  if (reportsave(myfile, filelines)) {
+    std::cout << "Saved " << filelines.size() << " lines to " << myfile << std::endl;
+  } else {
+    std::cout << "Error: could not save the report." << std::endl;
+  }
+
+
+
+return 0;
+
+ }
+
+
+
+
+
+
+void TLCcheck(){
 int redR = 220;
 int redG = 20;
 int redB = 20;
 int CVDchoice;
 int Threshold = 75;
 char AGAIN = 'Y';
- 
-
 
     do {
         std::cout << "Enter the number that corresponds with the type of colorblindness you experience:" << std::endl;
@@ -152,8 +204,166 @@ std::cout << "Would you like to select a new color and try again? (Y=Yes/ANY_CHA
 }
 std::cin >> AGAIN;
     }
+}
+
+void CCCchecker(std::vector<std::string>& filelines) {
     
+    std::string VisionNames[CVD_types] = {"Typical Vision", "Protanopia", "Deuteranopia", "Tritanopia"};
 
+    
+    std::string ColorNames[palette_colors];
+    int Reds[palette_colors];
+    int Greens[palette_colors];
+    int Blues[palette_colors];
 
-return 0;
+    
+    int SimReds[palette_colors];
+    int SimGreens[palette_colors];
+    int SimBlues[palette_colors];
+
+    
+    int FirstColor[palette_pairs] = {0, 0, 1};
+    int SecondColor[palette_pairs] = {1, 2, 2};
+
+    std::cout << "Enter the number that corresponds with the type of colorblindness you experience:" << std::endl;
+    for (int i = 1; i < CVD_types; i++) {
+        std::cout << i << ". " << VisionNames[i] << std::endl;
+    }
+    int cvdtype = InRangeCheck("Enter:", 1, 3);
+
+    
+    for (int i = 0; i < palette_colors; i++) {
+        std::cout << "Please enter the name (one word) and RGB values for color " << i + 1 << std::endl;
+        std::cout << "Name:";
+        std::cin >> ColorNames[i];
+        Reds[i] = InRangeCheck("R:", 0, 255);
+        Greens[i] = InRangeCheck("G:", 0, 255);
+        Blues[i] = InRangeCheck("B:", 0, 255);
+    }
+
+    
+    for (int i = 0; i < palette_colors; i++) {
+        SimReds[i] = Reds[i];
+        SimGreens[i] = Greens[i];
+        SimBlues[i] = Blues[i];
+        colorsimulator(cvdtype, SimReds[i], SimGreens[i], SimBlues[i]);
+
+        std::cout << "With " << VisionNames[cvdtype] << ", " << ColorNames[i] << " (" << Reds[i] << ", " << Greens[i] << ", " << Blues[i]
+                  << ") looks like (" << SimReds[i] << ", " << SimGreens[i] << ", " << SimBlues[i] << ")" << std::endl;
+    }
+
+  
+    bool AllEasy = true;
+    for (int p = 0; p < palette_pairs; p++) {
+        int a = FirstColor[p];
+        int b = SecondColor[p];
+        double NormalDistance = colordistance(Reds[a], Greens[a], Blues[a], Reds[b], Greens[b], Blues[b]);
+        double CVDdistance = colordistance(SimReds[a], SimGreens[a], SimBlues[a], SimReds[b], SimGreens[b], SimBlues[b]);
+        std::string Verdict = ratedistance(CVDdistance);
+
+        if (Verdict != "EASY") {
+            AllEasy = false;
+        }
+
+        std::cout << "The difference between " << ColorNames[a] << " and " << ColorNames[b] << " is " << NormalDistance
+                  << " with typical vision and " << CVDdistance << " with " << VisionNames[cvdtype] << " (" << Verdict << ")" << std::endl;
+
+        filelines.push_back(VisionNames[cvdtype] + " | " + ColorNames[a] + " vs " + ColorNames[b] + " | " + std::to_string(CVDdistance) + " | " + Verdict);
+    }
+
+    if (AllEasy) {
+        std::cout << "Every pair is distinguishable from one another." << std::endl;
+    }
+    else {
+        std::cout << "At least one pair is not distinguishable from one another." << std::endl;
+    }
+}
+
+int InRangeCheck(std::string prompt, int minV, int maxV) {
+    int Value;
+    std::cout << prompt;
+    std::cin >> Value;
+
+    
+    while (std::cin.fail() || Value < minV || Value > maxV) {
+        std::cin.clear();
+        std::cin.ignore(1000, '\n');
+        std::cout << "The number must be between " << minV << " and " << maxV << ", please try again." << std::endl;
+        std::cout << prompt;
+        std::cin >> Value;
+    }
+    return Value;
+}
+
+int clampChannel(double Val) {
+    if (Val < 0) {
+        return 0;
+    }
+    else if (Val > 255) {
+        return 255;
+    }
+    return int(Val + 0.5);
+}
+
+void colorsimulator(int cvdtype, int& red, int& green, int& blue) {
+    double NewRed = red;
+    double NewGreen = green;
+    double NewBlue = blue;
+
+    //protanopia
+    if (cvdtype == 1) {
+        NewRed = 0.152286 * red + 1.052583 * green - 0.204868 * blue;
+        NewGreen = 0.114503 * red + 0.786281 * green + 0.099216 * blue;
+        NewBlue = -0.003882 * red - 0.048116 * green + 1.051998 * blue;
+    }
+    //deuteranopia
+    else if (cvdtype == 2) {
+        NewRed = 0.367322 * red + 0.860646 * green - 0.227968 * blue;
+        NewGreen = 0.280085 * red + 0.672501 * green + 0.047413 * blue;
+        NewBlue = -0.011820 * red + 0.042940 * green + 0.968881 * blue;
+    }
+    //tritanopia
+    else if (cvdtype == 3) {
+        NewRed = 1.255528 * red - 0.076749 * green - 0.178779 * blue;
+        NewGreen = -0.078411 * red + 0.930809 * green + 0.147602 * blue;
+        NewBlue = 0.004733 * red + 0.691367 * green + 0.303900 * blue;
+    }
+
+    red = clampChannel(NewRed);
+    green = clampChannel(NewGreen);
+    blue = clampChannel(NewBlue);
+}
+
+double colordistance(int red1, int green1, int blue1, int red2, int green2, int blue2) {
+    double RedAvg = (red1 + red2) / 2.0;
+    double DeltaR = red1 - red2;
+    double DeltaG = green1 - green2;
+    double DeltaB = blue1 - blue2;
+    double FormulaR = 2 + (RedAvg / 256);
+    double FormulaG = 4;
+    double FormulaB = 2 + ((255 - RedAvg) / 256);
+    return sqrt(FormulaR * DeltaR * DeltaR + FormulaG * DeltaG * DeltaG + FormulaB * DeltaB * DeltaB);
+}
+
+std::string ratedistance(double distance) {
+    if (distance < low_distance) {
+        return "HARD";
+    }
+    else if (distance < max_distance) {
+        return "RISKY";
+    }
+    return "EASY";
+}
+
+bool reportsave(std::string filename, std::vector<std::string>& filelines) {
+    std::ofstream outfile;
+    outfile.open(filename);
+    if (!outfile.is_open()) {
+        return false;
+    }
+    for (std::string line : filelines) {
+        outfile << line << std::endl;
+    }
+    outfile.close();
+    return true;
 }
